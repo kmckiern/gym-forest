@@ -13,8 +13,8 @@ import gym
 import gym_forest
 from stable_baselines import PPO2
 
-MODEL_FILE = os.path.join(os.path.dirname(__file__), '..', 'models', 'qvm.p')
-ENV_NAME = 'forest-maxcut-test-v0'
+MODEL_FILE = os.path.join(os.path.dirname(__file__), "..", "models", "qvm.p")
+ENV_NAME = "forest-maxcut-test-v0"
 MAX_STEPS = 25
 
 env = gym.make(ENV_NAME)
@@ -31,14 +31,14 @@ for i in range(MAX_STEPS):
         # early termination returns the remaining episode reward,
         # assuming that we do just as well on the remaining steps
         # here we get the corresponding single-step reward
-        single_step_reward = reward/(MAX_STEPS-i)
-        print('[{}]\t {}\t reward {:.3f}'.format(i, info['instr'], single_step_reward))
+        single_step_reward = reward / (MAX_STEPS - i)
+        print("[{}]\t {}\t reward {:.3f}".format(i, info["instr"], single_step_reward))
         best_reward = max(best_reward, single_step_reward)
         if i + 1 < MAX_STEPS:
             print("Terminated early!")
         break
     else:
-        print('[{}]\t {}\t reward {:.3f}'.format(i, info['instr'], reward))
+        print("[{}]\t {}\t reward {:.3f}".format(i, info["instr"], reward))
         best_reward = max(reward, best_reward)
 
 print("\n\nCompleted Episode\n")
