@@ -22,11 +22,12 @@ from pyquil.quil import Program, Pragma
 from pyquil.quilbase import Gate
 from pyquil.unitary_tools import all_bitstrings
 
-NUM_ANGLES = 8            # discrete actions involve rotation by multiples of 2*pi/NUM_ANGLES
-NUM_SHOTS = 10            # how many measurement shots to use? for a N qubit problem this produces N*NUM_SHOTS bits of data
-MAX_PROGRAM_LENGTH = 25   # limit to the number of actions taken in a given episode
+NUM_ANGLES = 8  # discrete actions involve rotation by multiples of 2*pi/NUM_ANGLES
+NUM_SHOTS = 10  # how many measurement shots to use? for a N qubit problem this produces N*NUM_SHOTS bits of data
+MAX_PROGRAM_LENGTH = 25  # limit to the number of actions taken in a given episode
 
-QPU_NAME = 'Aspen-4-16Q-A'
+QPU_NAME = "Aspen-4-16Q-A"
+
 
 class MinimalPyQVMCompiler(AbstractCompiler):
     def quil_to_native_quil(self, program):
@@ -70,6 +71,7 @@ def lift_bitstring_function(n, f):
 
 class ProblemSet(metaclass=ABCMeta):
     """Base class representing an abstract problem set."""
+
     @property
     @abstractmethod
     def num_problems(self) -> int:
@@ -101,6 +103,7 @@ class AllProblems(ProblemSet):
                  coupling between vertex i and j in the kth problem.
         labels: A list of string labels, either 'maxcut', 'maxqp', or 'qubo'.
     """
+
     def __init__(self, weights, labels):
         assert len(weights.shape) == 3
         assert weights.shape[1] == weights.shape[2]
@@ -124,19 +127,29 @@ class AllProblems(ProblemSet):
         W = self._weights[i, :, :]
         n = W.shape[0]
 
-        if self._labels[i] == 'maxcut':
+        if self._labels[i] == "maxcut":
+
             def cutweight(bitstring):
-                return sum((W[i, j] for i in range(n) for j in range(n)
-                            if bitstring[i] != bitstring[j]), 0.0)
+                return sum(
+                    (
+                        W[i, j]
+                        for i in range(n)
+                        for j in range(n)
+                        if bitstring[i] != bitstring[j]
+                    ),
+                    0.0,
+                )
 
             return lift_bitstring_function(n, cutweight)
-        elif self._labels[i] == 'maxqp':
+        elif self._labels[i] == "maxqp":
+
             def quadratic(x):
                 z = 2 * x - 1
                 return np.dot(z.T, np.dot(W, z))
 
             return lift_bitstring_function(n, quadratic)
-        elif self._labels[i] == 'qubo':
+        elif self._labels[i] == "qubo":
+
             def quadratic(x):
                 return np.dot(x.T, np.dot(-W, x))
 
@@ -163,6 +176,7 @@ class ForestDiscreteEnv(gym.Env):
         qpu: A flag indicating whether to run on the qpu given by QPU_NAME.
 
     """
+
     def __init__(self, data, label, shuffle=False, qpu=False):
         weights = np.load(data)
         n_graphs = len(weights)
@@ -184,22 +198,28 @@ class ForestDiscreteEnv(gym.Env):
         qubits = list(range(self.num_qubits))
         angles = np.linspace(0, 2 * np.pi, NUM_ANGLES, endpoint=False)
         self.instrs = [CNOT(q0, q1) for q0, q1 in product(qubits, qubits) if q0 != q1]
-        self.instrs += [op(theta, q) for q, op, theta in product(qubits, [RX, RY, RZ], angles)]
+        self.instrs += [
+            op(theta, q) for q, op, theta in product(qubits, [RX, RY, RZ], angles)
+        ]
         self.action_space = gym.spaces.Discrete(len(self.instrs))
 
         obs_len = NUM_SHOTS * self.num_qubits + len(self.pset.problem(0))
-        self.observation_space = gym.spaces.Box(np.full(obs_len, -1.0), np.full(obs_len, 1.0), dtype=np.float32)
+        self.observation_space = gym.spaces.Box(
+            np.full(obs_len, -1.0), np.full(obs_len, 1.0), dtype=np.float32
+        )
 
-        self.reward_threshold = .8
+        self.reward_threshold = 0.8
 
         self.qpu = qpu
         if qpu:
             self._qc = get_qc(QPU_NAME)
         else:
-            self._qc = QuantumComputer(name='qvm',
-                                       qam=PyQVM(n_qubits=self.num_qubits),
-                                       device=NxDevice(nx.complete_graph(self.num_qubits)),
-                                       compiler=MinimalPyQVMCompiler())
+            self._qc = QuantumComputer(
+                name="qvm",
+                qam=PyQVM(n_qubits=self.num_qubits),
+                device=NxDevice(nx.complete_graph(self.num_qubits)),
+                compiler=MinimalPyQVMCompiler(),
+            )
 
         self.reset()
 
@@ -254,8 +274,8 @@ class ForestDiscreteEnv(gym.Env):
         reward = self._prob_score(self.bitstrings)
         self.running_episode_reward += reward
 
-        info['instr'] = instr
-        info['reward-nb'] = reward
+        info["instr"] = instr
+        info["reward-nb"] = reward
         self.current_step += 1
 
         # are we done yet?
@@ -263,7 +283,7 @@ class ForestDiscreteEnv(gym.Env):
         if self.current_step >= MAX_PROGRAM_LENGTH:
             done = True
         if reward >= self.reward_threshold:
-            reward += (MAX_PROGRAM_LENGTH - self.current_step)
+            reward += MAX_PROGRAM_LENGTH - self.current_step
             done = True
 
         return self.observation, reward, done, info
@@ -272,7 +292,7 @@ class ForestDiscreteEnv(gym.Env):
         # the actions select gates. but a pyquil program needs a bit more
         # namely, declaration of classical memory for readout, and suitable
         # measurement instructions
-        ro = program.declare('ro', 'BIT', self.num_qubits)
+        ro = program.declare("ro", "BIT", self.num_qubits)
         for q in range(self.num_qubits):
             program.inst(MEASURE(q, ro[q]))
         program.wrap_in_numshots_loop(NUM_SHOTS)
@@ -283,7 +303,7 @@ class ForestDiscreteEnv(gym.Env):
 
         if self.qpu:
             # time to go through the compiler. whee!
-            pragma = Program([Pragma('INITIAL_REWIRING', ['"PARTIAL"']), RESET()])
+            pragma = Program([Pragma("INITIAL_REWIRING", ['"PARTIAL"']), RESET()])
             program = pragma + program
             program = self._wrap_program(program)
             nq_program = self._qc.compiler.quil_to_native_quil(program)
@@ -295,13 +315,13 @@ class ForestDiscreteEnv(gym.Env):
             gate_count = len(program)
             results = self._qc.run(program)
 
-        info = {
-            'gate_count': gate_count # compiled length for qpu, uncompiled for qvm
-        }
+        info = {"gate_count": gate_count}  # compiled length for qpu, uncompiled for qvm
         return results, info
 
-    def render(self, mode='human'):
-        raise NotImplementedError("Rendering of this environment not currently supported.")
+    def render(self, mode="human"):
+        raise NotImplementedError(
+            "Rendering of this environment not currently supported."
+        )
 
     def seed(self, seed):
         np.random.seed(seed)
