@@ -16,14 +16,15 @@ from pyquil import get_qc
 from pyquil.api import QuantumComputer
 from pyquil.api._qac import AbstractCompiler
 from pyquil.device import NxDevice
-from pyquil.gates import I, RX, RY, RZ, CNOT, MEASURE, RESET
+from pyquil.gates import CNOT, MEASURE, RESET, RX, RY, RZ, I
 from pyquil.pyqvm import PyQVM
-from pyquil.quil import Program, Pragma
+from pyquil.quil import Pragma, Program
 from pyquil.quilbase import Gate
 from pyquil.unitary_tools import all_bitstrings
 
 NUM_ANGLES = 8  # discrete actions involve rotation by multiples of 2*pi/NUM_ANGLES
-NUM_SHOTS = 10  # how many measurement shots to use? for a N qubit problem this produces N*NUM_SHOTS bits of data
+# For an N-qubit problem, the measurement shots produce N * NUM_SHOTS bits.
+NUM_SHOTS = 10
 MAX_PROGRAM_LENGTH = 25  # limit to the number of actions taken in a given episode
 
 QPU_NAME = "Aspen-4-16Q-A"
@@ -46,7 +47,7 @@ def lift_bitstring_function(n, f):
     """Lifts a function defined on single bitstrings to arrays of bitstrings.
 
     Args:
-        n: The number of bits in the bitsring.
+        n: The number of bits in the bitstring.
         f: The bitstring function, which produces a float value.
     Returns:
         A function which, given a K x n array of 0/1 values, returns the
@@ -119,7 +120,8 @@ class AllProblems(ProblemSet):
         return self._weights.shape[1]
 
     def problem(self, i):
-        # due to the symmetry of these problems, we only need to observe the upper triangular entries
+        # Due to the symmetry of these problems, we only need to observe the
+        # upper triangular entries.
         upper = np.triu_indices(self._weights.shape[1])
         return self._weights[i, :, :][upper]
 
@@ -166,7 +168,7 @@ class ForestDiscreteEnv(gym.Env):
         observation: A np.array, formed by concatenating observed bitstring values
                      with a vector containing the problem weights.
         observation_space: The (continuous) set of possible observations.
-        action space: The space of discrete actions.
+        action_space: The space of discrete actions.
         instrs: A table mapping action IDs to PyQuil gates.
 
     Args:
@@ -257,7 +259,7 @@ class ForestDiscreteEnv(gym.Env):
         # - the measured bitstrings
         # - the vectorized representation of the optimization problem
         #
-        # In particular, the first 10*NUM_SHOTS (i.e. 100) entries are measured
+        # In particular, the first NUM_SHOTS * num_qubits entries are measured
         # qubit values. The remaining entries are the weights of the problem
         # graph.
         return np.concatenate([self.bitstrings.flatten(), self._prob_vec])

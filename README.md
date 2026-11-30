@@ -58,7 +58,7 @@ Actions are represented numerically, but encode a discrete set of gates:
 
 For more information, please take a look at `gym_forest/envs/gym_forest.py` and
 comments within. In particular, you can get a detailed look at the format of the
-observation vector in in `ForestDiscreteEnv.observation`.
+observation vector in `ForestDiscreteEnv.observation`.
 
 ## Available Environments
 
@@ -88,7 +88,7 @@ may `pip install -r examples/requirements.txt`.
 ### Example: Single-episode Rollout
 
 See the code in `examples/rollout_episode.py` for an example showing the
-behavior of at "QVM-trained" model on a a random maxcut test problem.
+behavior of a "QVM-trained" model on a random maxcut test problem.
 
 Note: This example uses the saved model weights, included in `data.tar.bz2`.
 

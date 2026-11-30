@@ -10,8 +10,9 @@
 import os
 
 import gym
-import gym_forest
 from stable_baselines import PPO2
+
+import gym_forest  # noqa: F401 - registers the environments with Gym
 
 MODEL_FILE = os.path.join(os.path.dirname(__file__), "..", "models", "qvm.p")
 ENV_NAME = "forest-maxcut-test-v0"
