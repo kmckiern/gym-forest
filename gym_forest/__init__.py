@@ -3,7 +3,7 @@ import os
 from gym.envs.registration import register
 
 
-def datapath(name):
+def datapath(name: str) -> str:
     return os.path.join(os.path.dirname(__file__), "datasets", name)
 
 
