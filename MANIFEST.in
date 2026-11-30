@@ -1,1 +1,2 @@
 recursive-include gym_forest/datasets *
+include VERSION.txt requirements.txt

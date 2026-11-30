@@ -6,7 +6,7 @@
 import os
 from abc import ABCMeta, abstractmethod
 from itertools import product
-from typing import Callable
+from typing import Any, Callable, Dict, Optional, Sequence, Tuple, Union
 
 import gym
 import gym.spaces
@@ -16,37 +16,40 @@ from pyquil import get_qc
 from pyquil.api import QuantumComputer
 from pyquil.api._qac import AbstractCompiler
 from pyquil.device import NxDevice
-from pyquil.gates import I, RX, RY, RZ, CNOT, MEASURE, RESET
+from pyquil.gates import CNOT, MEASURE, RESET, RX, RY, RZ, I
 from pyquil.pyqvm import PyQVM
-from pyquil.quil import Program, Pragma
+from pyquil.quil import Pragma, Program
 from pyquil.quilbase import Gate
 from pyquil.unitary_tools import all_bitstrings
 
 NUM_ANGLES = 8  # discrete actions involve rotation by multiples of 2*pi/NUM_ANGLES
-NUM_SHOTS = 10  # how many measurement shots to use? for a N qubit problem this produces N*NUM_SHOTS bits of data
+# For an N-qubit problem, the measurement shots produce N * NUM_SHOTS bits.
+NUM_SHOTS = 10
 MAX_PROGRAM_LENGTH = 25  # limit to the number of actions taken in a given episode
 
 QPU_NAME = "Aspen-4-16Q-A"
 
 
 class MinimalPyQVMCompiler(AbstractCompiler):
-    def quil_to_native_quil(self, program):
+    def quil_to_native_quil(self, program: Program) -> Program:
         return program
 
-    def native_quil_to_executable(self, nq_program):
+    def native_quil_to_executable(self, nq_program: Program) -> Program:
         return nq_program
 
 
-def bitstring_index(bitstring):
+def bitstring_index(bitstring: np.ndarray) -> int:
     "Recover an integer from its bitstring representation."
     return int("".join(map(str, bitstring)), 2)
 
 
-def lift_bitstring_function(n, f):
+def lift_bitstring_function(
+    n: int, f: Callable[[np.ndarray], float]
+) -> Callable[[np.ndarray], float]:
     """Lifts a function defined on single bitstrings to arrays of bitstrings.
 
     Args:
-        n: The number of bits in the bitsring.
+        n: The number of bits in the bitstring.
         f: The bitstring function, which produces a float value.
     Returns:
         A function which, given a K x n array of 0/1 values, returns the
@@ -62,7 +65,7 @@ def lift_bitstring_function(n, f):
         vals -= m
         vals *= 1 / (M - m)
 
-    def _fn(bitstrings):
+    def _fn(bitstrings: np.ndarray) -> float:
         indices = np.apply_along_axis(bitstring_index, 1, bitstrings)
         return np.mean(vals[indices])
 
@@ -72,13 +75,11 @@ def lift_bitstring_function(n, f):
 class ProblemSet(metaclass=ABCMeta):
     """Base class representing an abstract problem set."""
 
-    @property
     @abstractmethod
     def num_problems(self) -> int:
         "The number of problems in the problem set."
         pass
 
-    @property
     @abstractmethod
     def num_variables(self) -> int:
         "The number of variables in any problem."
@@ -104,7 +105,9 @@ class AllProblems(ProblemSet):
         labels: A list of string labels, either 'maxcut', 'maxqp', or 'qubo'.
     """
 
-    def __init__(self, weights, labels):
+    def __init__(
+        self, weights: np.ndarray, labels: Union[np.ndarray, Sequence[str]]
+    ) -> None:
         assert len(weights.shape) == 3
         assert weights.shape[1] == weights.shape[2]
         assert len(weights) == len(labels)
@@ -112,24 +115,25 @@ class AllProblems(ProblemSet):
         self._weights = weights
         self._labels = labels
 
-    def num_problems(self):
+    def num_problems(self) -> int:
         return self._weights.shape[0]
 
-    def num_variables(self):
+    def num_variables(self) -> int:
         return self._weights.shape[1]
 
-    def problem(self, i):
-        # due to the symmetry of these problems, we only need to observe the upper triangular entries
+    def problem(self, i: int) -> np.ndarray:
+        # Due to the symmetry of these problems, we only need to observe the
+        # upper triangular entries.
         upper = np.triu_indices(self._weights.shape[1])
         return self._weights[i, :, :][upper]
 
-    def bitstrings_score(self, i):
+    def bitstrings_score(self, i: int) -> Callable[[np.ndarray], float]:
         W = self._weights[i, :, :]
         n = W.shape[0]
 
         if self._labels[i] == "maxcut":
 
-            def cutweight(bitstring):
+            def cutweight(bitstring: np.ndarray) -> float:
                 return sum(
                     (
                         W[i, j]
@@ -143,17 +147,19 @@ class AllProblems(ProblemSet):
             return lift_bitstring_function(n, cutweight)
         elif self._labels[i] == "maxqp":
 
-            def quadratic(x):
+            def maxqp_quadratic(x: np.ndarray) -> float:
                 z = 2 * x - 1
                 return np.dot(z.T, np.dot(W, z))
 
-            return lift_bitstring_function(n, quadratic)
+            return lift_bitstring_function(n, maxqp_quadratic)
         elif self._labels[i] == "qubo":
 
-            def quadratic(x):
+            def qubo_quadratic(x: np.ndarray) -> float:
                 return np.dot(x.T, np.dot(-W, x))
 
-            return lift_bitstring_function(n, quadratic)
+            return lift_bitstring_function(n, qubo_quadratic)
+
+        raise ValueError(f"Unknown problem label {self._labels[i]!r}")
 
 
 class ForestDiscreteEnv(gym.Env):
@@ -166,7 +172,7 @@ class ForestDiscreteEnv(gym.Env):
         observation: A np.array, formed by concatenating observed bitstring values
                      with a vector containing the problem weights.
         observation_space: The (continuous) set of possible observations.
-        action space: The space of discrete actions.
+        action_space: The space of discrete actions.
         instrs: A table mapping action IDs to PyQuil gates.
 
     Args:
@@ -177,7 +183,9 @@ class ForestDiscreteEnv(gym.Env):
 
     """
 
-    def __init__(self, data, label, shuffle=False, qpu=False):
+    def __init__(
+        self, data: str, label: str, shuffle: bool = False, qpu: bool = False
+    ) -> None:
         weights = np.load(data)
         n_graphs = len(weights)
 
@@ -185,7 +193,7 @@ class ForestDiscreteEnv(gym.Env):
         if os.path.exists(label):
             labels = np.load(label)
         else:
-            labels = [label for _ in range(n_graphs)]
+            labels = np.full(n_graphs, label)
 
         if shuffle:
             self._shuffled_order = np.random.permutation(n_graphs)
@@ -223,7 +231,7 @@ class ForestDiscreteEnv(gym.Env):
 
         self.reset()
 
-    def reset(self, problem_id=None):
+    def reset(self, problem_id: Optional[int] = None) -> np.ndarray:
         """Reset the state of the environment.
 
         This clears out whatever program you may have assembled so far, and
@@ -245,24 +253,24 @@ class ForestDiscreteEnv(gym.Env):
         # always recover the problem variables from the program itself
         self.program = Program([I(q) for q in range(self.num_qubits)])
         self.current_step = 0
-        self.running_episode_reward = 0
+        self.running_episode_reward: float = 0
 
         self.bitstrings, info = self._run_program(self.program)
         return self.observation
 
     @property
-    def observation(self):
+    def observation(self) -> np.ndarray:
         """Get the current observed quantum + problem state."""
         # This consists of two things:
         # - the measured bitstrings
         # - the vectorized representation of the optimization problem
         #
-        # In particular, the first 10*NUM_SHOTS (i.e. 100) entries are measured
+        # In particular, the first NUM_SHOTS * num_qubits entries are measured
         # qubit values. The remaining entries are the weights of the problem
         # graph.
         return np.concatenate([self.bitstrings.flatten(), self._prob_vec])
 
-    def step(self, action):
+    def step(self, action: int) -> Tuple[np.ndarray, float, bool, Dict[str, Any]]:
         """Advance the environment by performing the specified action."""
         # get the instruction indicated by the action
         instr = self.instrs[action]
@@ -288,7 +296,7 @@ class ForestDiscreteEnv(gym.Env):
 
         return self.observation, reward, done, info
 
-    def _wrap_program(self, program):
+    def _wrap_program(self, program: Program) -> Program:
         # the actions select gates. but a pyquil program needs a bit more
         # namely, declaration of classical memory for readout, and suitable
         # measurement instructions
@@ -298,7 +306,7 @@ class ForestDiscreteEnv(gym.Env):
         program.wrap_in_numshots_loop(NUM_SHOTS)
         return program
 
-    def _run_program(self, program):
+    def _run_program(self, program: Program) -> Tuple[np.ndarray, Dict[str, Any]]:
         program = program.copy()
 
         if self.qpu:
@@ -318,10 +326,10 @@ class ForestDiscreteEnv(gym.Env):
         info = {"gate_count": gate_count}  # compiled length for qpu, uncompiled for qvm
         return results, info
 
-    def render(self, mode="human"):
+    def render(self, mode: str = "human") -> None:
         raise NotImplementedError(
             "Rendering of this environment not currently supported."
         )
 
-    def seed(self, seed):
+    def seed(self, seed: Optional[int]) -> None:
         np.random.seed(seed)

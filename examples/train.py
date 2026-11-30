@@ -7,16 +7,16 @@
 # This contains an example of training a `stable_baselines` agent
 # against a gym_forest environment.
 
-import os
 import datetime
+import os
 
+import gym
 from stable_baselines import PPO2
 from stable_baselines.bench import Monitor
 from stable_baselines.common.policies import MlpPolicy
 from stable_baselines.common.vec_env import DummyVecEnv
 
-import gym
-import gym_forest
+import gym_forest  # noqa: F401 - registers the environments with Gym
 
 MAX_N_MODELS = 4
 SAVE_FREQUENCY = 10000

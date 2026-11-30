@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.ruff]
+line-length = 88
+target-version = "py37"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "E501", "F", "I", "B"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+files = ["gym_forest", "examples"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "gym_forest.*"
+disallow_untyped_defs = true

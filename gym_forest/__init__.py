@@ -1,12 +1,9 @@
 import os
-import logging
 
 from gym.envs.registration import register
 
-logger = logging.getLogger(__name__)
 
-
-def datapath(name):
+def datapath(name: str) -> str:
     return os.path.join(os.path.dirname(__file__), "datasets", name)
 
 
